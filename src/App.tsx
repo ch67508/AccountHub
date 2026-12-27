@@ -3,9 +3,12 @@ import { openVault, sealVault, readStoredVault, writeStoredVault } from "./crypt
 import { importAccess, importSpreadsheet } from "./importers";
 import type { VaultEntry } from "./types";
 
-const emptyEntry = (): VaultEntry => ({
+import { CATEGORIES, categoryOf, recordCount } from "./categories";
+import CategoryIcon from "./CategoryIcon";
+
+const emptyEntry = (category = "Другие сайты"): VaultEntry => ({
   id: crypto.randomUUID(), title: "Новый аккаунт", email: "", login: "", password: "",
-  website: "", phone: "", recoveryEmail: "", updatedAt: Date.now()
+  website: "", phone: "", recoveryEmail: "", category, updatedAt: Date.now()
 });
 
 function Icon({ name }: { name: "logo"|"search"|"plus"|"lock"|"trash"|"copy"|"upload"|"image"|"back" }) {
@@ -26,6 +29,7 @@ function Icon({ name }: { name: "logo"|"search"|"plus"|"lock"|"trash"|"copy"|"up
 export default function App() {
   const [entries, setEntries] = useState<VaultEntry[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [password, setPassword] = useState("");
   const [unlocked, setUnlocked] = useState(false);
@@ -33,22 +37,27 @@ export default function App() {
   const [checkingVault, setCheckingVault] = useState(true);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<VaultEntry>(emptyEntry());
+  const [draft, setDraft] = useState<VaultEntry>(() => emptyEntry());
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const importRef = useRef<HTMLInputElement>(null);
   const screenshotRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const active = entries.find(e => e.id === selected) ?? null;
-  const filtered = useMemo(() => entries.filter(e => `${e.title} ${e.email} ${e.login} ${e.website}`.toLowerCase().includes(query.toLowerCase())), [entries, query]);
+  const filtered = useMemo(() => entries.filter(e =>
+    (!selectedCategory || categoryOf(e.category) === selectedCategory) &&
+    `${e.title} ${e.email} ${e.login} ${e.website} ${categoryOf(e.category)}`.toLowerCase().includes(query.trim().toLowerCase())
+  ), [entries, query, selectedCategory]);
 
   useEffect(() => {
     void readStoredVault().then(value => setHasVault(Boolean(value))).catch(() => setError("Не удалось прочитать локальное хранилище.")).finally(() => setCheckingVault(false));
   }, []);
 
   async function persist(next: VaultEntry[]) {
+    if (!password) throw new Error("Хранилище заблокировано.");
+    await writeStoredVault(await sealVault(password, next));
     setEntries(next);
-    if (password) await writeStoredVault(await sealVault(password, next));
   }
 
   async function unlock() {
@@ -59,7 +68,8 @@ export default function App() {
       const stored = await readStoredVault();
       if (stored) {
         const value = await openVault(password, stored);
-        setEntries(value as VaultEntry[]);
+        if (!Array.isArray(value)) throw new Error("Неверный формат хранилища.");
+        setEntries((value as VaultEntry[]).map(entry => ({ ...entry, category: categoryOf(entry.category) })));
       } else {
         await writeStoredVault(await sealVault(password, []));
         setHasVault(true);
@@ -69,28 +79,53 @@ export default function App() {
     finally { setBusy(false); }
   }
 
+  function lockVault() {
+    setUnlocked(false); setPassword(""); setSelected(null); setSelectedCategory(null);
+    setEntries([]); setEditing(false); setDraft(emptyEntry()); setQuery(""); setError(""); setNotice("");
+  }
+
+  useEffect(() => {
+    if (!unlocked) return;
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [unlocked]);
+
   useEffect(() => {
     if (!unlocked) return;
     let timer: number;
-    const lock = () => { window.clearTimeout(timer); timer = window.setTimeout(() => { setUnlocked(false); setPassword(""); setSelected(null); }, 10 * 60 * 1000); };
+    const lock = () => { window.clearTimeout(timer); timer = window.setTimeout(() => { lockVault(); }, 10 * 60 * 1000); };
     ["pointerdown", "keydown", "mousemove"].forEach(event => window.addEventListener(event, lock));
     lock();
     return () => { ["pointerdown", "keydown", "mousemove"].forEach(event => window.removeEventListener(event, lock)); window.clearTimeout(timer); };
   }, [unlocked]);
 
-  function beginAdd() { const e = emptyEntry(); setDraft(e); setSelected(e.id); setEditing(true); }
+  function beginAdd() { const e = emptyEntry(selectedCategory || "Другие сайты"); setDraft(e); setSelected(e.id); setEditing(true); setError(""); }
   function beginEdit() { if (active) { setDraft({ ...active }); setEditing(true); } }
   async function saveDraft() {
     const next = entries.some(e => e.id === draft.id) ? entries.map(e => e.id === draft.id ? { ...draft, updatedAt: Date.now() } : e) : [...entries, { ...draft, updatedAt: Date.now() }];
-    await persist(next); setSelected(draft.id); setEditing(false);
+    setBusy(true); setError("");
+    try {
+      await persist(next);
+      setSelectedCategory(categoryOf(draft.category)); setSelected(draft.id); setEditing(false); setQuery("");
+    } catch { setError("Не удалось сохранить запись. Проверь доступное место в браузере."); }
+    finally { setBusy(false); }
   }
   async function removeEntry() {
     if (!active || !confirm("Удалить эту запись?")) return;
-    await persist(entries.filter(e => e.id !== active.id)); setSelected(null);
+    setBusy(true); setError("");
+    try { await persist(entries.filter(e => e.id !== active.id)); setSelected(null); }
+    catch { setError("Не удалось удалить запись."); }
+    finally { setBusy(false); }
   }
   async function copy(value: string) {
     if (!value) return;
-    await navigator.clipboard.writeText(value);
+    try { await navigator.clipboard.writeText(value); } catch { setError("Не удалось скопировать значение."); return; }
     setNotice("Скопировано"); window.setTimeout(() => setNotice(""), 1600);
   }
   async function handleImport(file?: File) {
@@ -122,30 +157,45 @@ export default function App() {
 
   return <div className="app-shell">
     <header className="topbar">
-      <div className="brand"><div className="brand-mark"><Icon name="logo"/></div><span>AccountHub</span></div>
-      <div className="searchbox"><Icon name="search"/><input placeholder="Найти аккаунт, почту, сайт, проект..." value={query} onChange={e => setQuery(e.target.value)}/><kbd>⌘K</kbd></div>
-      <div className="top-actions"><span className="saved">{notice || "Сохранено"}</span><button className="icon-button" title="Импорт Excel / Access" onClick={() => importRef.current?.click()}><Icon name="upload"/></button><button className="primary" onClick={beginAdd}><Icon name="plus"/>Добавить</button><button className="icon-button" title="Заблокировать" onClick={() => { setUnlocked(false); setPassword(""); setSelected(null); }}><Icon name="lock"/></button><input ref={importRef} hidden type="file" accept=".xlsx,.xls,.xlsm,.csv,.ods,.mdb,.accdb" onChange={e => void handleImport(e.target.files?.[0])}/></div>
+      <button className="brand brand-button" disabled={busy || editing} onClick={() => { setSelected(null); setSelectedCategory(null); setQuery(""); }}><div className="brand-mark"><Icon name="logo"/></div><span>AccountHub</span></button>
+      <div className="searchbox"><Icon name="search"/><input ref={searchRef} disabled={busy || editing} placeholder="Найти аккаунт, почту, сайт, проект..." value={query} onChange={e => { setQuery(e.target.value); setSelected(null); setSelectedCategory(null); }}/><kbd>Ctrl K</kbd></div>
+      <div className="top-actions"><span className="saved">{busy ? "Обработка…" : notice || "Сохранено"}</span><button className="icon-button" title="Импорт Excel / Access" disabled={busy || editing} onClick={() => importRef.current?.click()}><Icon name="upload"/></button><button className="primary" disabled={busy || editing} onClick={beginAdd}><Icon name="plus"/>Добавить</button><button className="icon-button" title="Заблокировать" disabled={busy} onClick={lockVault}><Icon name="lock"/></button><input ref={importRef} hidden type="file" accept=".xlsx,.xls,.xlsm,.csv,.ods,.mdb,.accdb" onChange={e => void handleImport(e.target.files?.[0])}/></div>
     </header>
     <div className="workspace">
       <main className="content">
         {error && <div className="error banner">{error}<button onClick={() => setError("")}>×</button></div>}
-        {busy && <div className="subtle">Обработка файла…</div>}
-        {!active && !editing && (filtered.length ? <div className="home-list">{filtered.map(e => <button className="home-entry" key={e.id} onClick={() => setSelected(e.id)}><span>{e.title}</span><small>{e.email || e.login || e.website}</small></button>)}</div> : <div className="empty-state"><div className="empty-icon"><Icon name="logo"/></div><h2>{entries.length ? "Ничего не найдено" : "Пока нет аккаунтов"}</h2><p>{entries.length ? "Измени поисковый запрос." : "Добавь первую запись или импортируй таблицу."}</p></div>)}
+        
+        {!active && !editing && !selectedCategory && !query.trim() && <section className="sections-home">
+          <div className="sections-heading"><h1>Разделы</h1><p>{entries.length ? "Выбери раздел, чтобы открыть записи." : "Пока пусто. Открой раздел и добавь первую запись через «Добавить»."}</p></div>
+          <div className="category-grid">{CATEGORIES.map(category => {
+            const count = entries.filter(e => categoryOf(e.category) === category.name).length;
+            return <button className="category-card" key={category.name} onClick={() => { setSelectedCategory(category.name); setQuery(""); }}>
+              <span className="category-icon" style={{ color: category.color }}><CategoryIcon name={category.icon}/></span>
+              <strong>{category.name}</strong><small>{category.name === "API-ключи" && !count ? "Каталог сервисов и ключей" : recordCount(count)}</small>
+            </button>;
+          })}</div>
+        </section>}
+        {!active && !editing && (selectedCategory || query.trim()) && <section className="category-contents">
+          <div className="sections-heading category-title-row"><div><button className="back-link" onClick={() => { setSelectedCategory(null); setQuery(""); }}><Icon name="back"/> Разделы</button><h1>{selectedCategory || "Результаты поиска"}</h1><p>{recordCount(filtered.length)}</p></div></div>
+          {filtered.length ? <div className="home-list">{filtered.map(e => <button className="home-entry" key={e.id} onClick={() => { setSelected(e.id); }}><span>{e.title}</span><small>{e.email || e.login || e.website || categoryOf(e.category)}</small></button>)}</div> : <div className="category-empty"><p>{query.trim() ? "Ничего не найдено. Измени поисковый запрос." : "Пока пусто. Добавь первую запись через «Добавить»."}</p></div>}
+        </section>}
         {editing && <section className="detail">
-          <div className="detail-heading"><input className="title-input" value={draft.title} onChange={e => updateDraft("title", e.target.value)} aria-label="Название аккаунта"/><div className="heading-actions"><button className="secondary" onClick={() => setEditing(false)}>Отмена</button><button className="primary" onClick={() => void saveDraft()}>Сохранить</button></div></div>
+          <div className="detail-heading"><div className="detail-title-wrap"><button className="back-link" disabled={busy} onClick={() => { setEditing(false); setSelected(null); }}><Icon name="back"/> {draft.category || selectedCategory || "Разделы"}</button><input className="title-input" value={draft.title} onChange={e => updateDraft("title", e.target.value)} aria-label="Название аккаунта"/></div><div className="heading-actions"><button className="secondary" disabled={busy} onClick={() => setEditing(false)}>Отмена</button><button className="primary" disabled={busy} onClick={() => void saveDraft()}>Сохранить</button></div></div>
+          <label className="category-select-row"><span>Раздел</span><select value={draft.category || "Другие сайты"} onChange={e => updateDraft("category", e.target.value)}>{CATEGORIES.map(c => <option key={c.name}>{c.name}</option>)}</select></label>
           <div className="fields">
             {([
               ["email","Почта","name@example.com"],["login","Логин","Если отличается от почты"],["password","Пароль","Пароль"],["website","Сайт","https://..."],["phone","Телефон","+..."],["recoveryEmail","Резервная почта","name@example.com"]
-            ] as const).map(([key,label,placeholder]) => <label className="field-row" key={key}><span>{label}</span><input type={key === "password" ? "text" : "text"} placeholder={placeholder} value={draft[key]} onChange={e => updateDraft(key, e.target.value)}/></label>)}
+            ] as const).map(([key,label,placeholder]) => <label className="field-row" key={key}><span>{key === "password" && draft.category === "API-ключи" ? "API-ключ" : label}</span><input type="text" placeholder={key === "password" && draft.category === "API-ключи" ? "API-ключ" : placeholder} value={draft[key]} onChange={e => updateDraft(key, e.target.value)}/></label>)}
           </div>
           <div className="screenshot-panel"><div className="panel-title">Скриншот</div>{draft.screenshot ? <div className="screenshot-preview"><img src={draft.screenshot} alt="Прикреплённый скриншот"/><button className="secondary" onClick={() => updateDraft("screenshot", undefined)}>Убрать скриншот</button></div> : <button className="screenshot-drop" onClick={() => screenshotRef.current?.click()}><Icon name="image"/><span>Добавить скриншот</span><small>PNG, JPG или WEBP · до 8 МБ</small></button>}<input ref={screenshotRef} hidden type="file" accept="image/*" onChange={e => void attachScreenshot(e.target.files?.[0])}/></div>
         </section>}
         {active && !editing && <section className="detail">
-          <div className="detail-heading"><h1>{active.title}</h1><div className="heading-actions"><button className="danger-button" onClick={() => void removeEntry()}><Icon name="trash"/>Удалить</button><button className="secondary" onClick={beginEdit}>Изменить</button></div></div>
+          <div className="detail-heading"><div className="detail-title-wrap"><button className="back-link" onClick={() => { setSelected(null); setSelectedCategory(categoryOf(active.category)); setQuery(""); }}><Icon name="back"/> {categoryOf(active.category)}</button><h1>{active.title}</h1></div><div className="heading-actions"><button className="danger-button" disabled={busy} onClick={() => void removeEntry()}><Icon name="trash"/>Удалить</button><button className="secondary" disabled={busy} onClick={beginEdit}>Изменить</button></div></div>
+          <div className="category-read-row"><span>Раздел</span><strong>{active.category || "Другие сайты"}</strong></div>
           <div className="fields">
             {([
               ["email","Почта"],["login","Логин"],["password","Пароль"],["website","Сайт"],["phone","Телефон"],["recoveryEmail","Резервная почта"]
-            ] as const).map(([key,label]) => <div className="field-row" key={key}><span>{label}</span><div className="field-value">{active[key] || <span className="placeholder">—</span>}{active[key] && <button className="copy-button" title="Копировать" onClick={() => void copy(active[key])}><Icon name="copy"/></button>}</div></div>)}
+            ] as const).map(([key,label]) => <div className="field-row" key={key}><span>{key === "password" && active.category === "API-ключи" ? "API-ключ" : label}</span><div className="field-value">{active[key] || <span className="placeholder">—</span>}{active[key] && <button className="copy-button" title="Копировать" onClick={() => void copy(active[key])}><Icon name="copy"/></button>}</div></div>)}
           </div>
           {active.screenshot && <div className="screenshot-panel"><div className="panel-title">Скриншот</div><a href={active.screenshot} target="_blank" rel="noreferrer"><img className="saved-screenshot" src={active.screenshot} alt="Скриншот аккаунта"/></a></div>}
         </section>}

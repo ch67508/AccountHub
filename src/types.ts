@@ -8,5 +8,6 @@ export type VaultEntry = {
   phone: string;
   recoveryEmail: string;
   screenshot?: string;
+  category?: string;
   updatedAt: number;
 };
