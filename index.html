@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>AccountHub — Web Vault</title>
+<style>
+:root{--bg:#0d1422;--panel:#141f31;--panel2:#1b2940;--line:#263750;--text:#edf3fb;--muted:#91a2ba;--cyan:#54d5d0;--blue:#79a8ff;--green:#73d7a2;--red:#ff7f87;--shadow:0 18px 50px #0005}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0%,#1b2b45 0,transparent 30%),var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+button,input,textarea,select{font:inherit}button{cursor:pointer;border:0;color:inherit}.hidden{display:none!important}
+.app{min-height:100vh;display:grid;grid-template-columns:250px 1fr}.sidebar{background:#0b1220d9;border-right:1px solid var(--line);padding:24px 16px;display:flex;flex-direction:column;gap:24px}
+.brand{display:flex;align-items:center;gap:11px;padding:0 8px}.brand-mark{width:38px;height:38px;border-radius:12px;background:linear-gradient(145deg,#5de0d4,#4d89ee);display:grid;place-items:center;color:#071522;font-weight:900;font-size:19px;box-shadow:0 7px 22px #54d5d044}.brand strong{font-size:18px;letter-spacing:.2px}.brand small{display:block;color:var(--muted);font-size:11px;margin-top:-3px}
+.nav-label{color:#60738d;font-size:10px;font-weight:800;letter-spacing:1.6px;padding:0 12px;margin-bottom:8px}.nav{display:grid;gap:5px}.nav button{background:transparent;text-align:left;padding:10px 12px;border-radius:10px;color:#aab8ca;display:flex;justify-content:space-between;align-items:center}.nav button:hover,.nav button.active{background:#1b2a40;color:#fff}.nav button.active{box-shadow:inset 3px 0 var(--cyan)}.count{font-size:11px;color:#7890ad;background:#263750;padding:1px 7px;border-radius:20px}
+.side-bottom{margin-top:auto;border:1px solid var(--line);background:#121d2e;border-radius:14px;padding:13px;color:var(--muted);font-size:12px}.secure-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px;box-shadow:0 0 10px #73d7a2}
+main{padding:30px clamp(20px,4vw,58px) 50px;max-width:1500px;width:100%;margin:auto}.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:30px}.eyebrow{font-size:10px;letter-spacing:1.7px;color:var(--cyan);font-weight:800;text-transform:uppercase}.topbar h1{font-size:30px;letter-spacing:-.8px;margin:5px 0 0}.actions{display:flex;gap:9px;align-items:center}.btn{border-radius:10px;padding:10px 15px;background:#24344c;color:#eaf2fc;border:1px solid #334966;font-weight:650}.btn:hover{filter:brightness(1.15)}.btn.primary{background:linear-gradient(120deg,#5edbd1,#6fa5ff);color:#071522;border:0}.btn.ghost{background:transparent;border-color:var(--line);color:#b8c6d8}.btn.danger{background:#492631;border-color:#703340;color:#ffb1b5}.icon-btn{width:37px;height:37px;border-radius:10px;background:#1a2940;color:#aebed2;border:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:26px}.stat{background:linear-gradient(145deg,#17253a,#121d2d);border:1px solid var(--line);border-radius:15px;padding:17px 19px}.stat span{color:var(--muted);font-size:12px}.stat strong{display:block;font-size:27px;margin-top:3px;letter-spacing:-1px}
+.toolbar{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:20px 0 16px}.search{position:relative;max-width:420px;flex:1}.search input{width:100%;padding:12px 14px 12px 40px;background:#121e30;border:1px solid var(--line);border-radius:11px;color:var(--text);outline:none}.search:before{content:"⌕";position:absolute;left:14px;top:5px;font-size:24px;color:#8195b0}.search input:focus,input:focus,textarea:focus,select:focus{border-color:#5bbfca;box-shadow:0 0 0 3px #54d5d018;outline:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:14px}.card{background:linear-gradient(145deg,#18263a,#131e2f);border:1px solid var(--line);border-radius:15px;padding:17px;transition:.18s}.card:hover{transform:translateY(-2px);border-color:#46617f}.card-head{display:flex;align-items:center;gap:12px}.avatar{width:42px;height:42px;border-radius:12px;background:#243b58;color:var(--cyan);display:grid;place-items:center;font-size:17px;font-weight:800}.card h3{margin:0;font-size:15px}.card .sub{font-size:12px;color:var(--muted)}.tag{font-size:10px;color:#8ca9ce;background:#233650;border-radius:20px;padding:4px 8px;margin-left:auto}.card-info{margin:17px 0 13px;color:#9eafc5;font-size:12px;display:grid;gap:7px}.card-info b{color:#dce7f5;font-weight:550}.card-foot{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #26364c;padding-top:12px}.small-actions{display:flex;gap:6px}.small-actions button{background:#22334b;color:#b8c9dd;border:1px solid #304762;border-radius:8px;padding:6px 9px;font-size:12px}.empty{grid-column:1/-1;text-align:center;padding:55px 20px;border:1px dashed #344a66;border-radius:16px;color:var(--muted)}.empty strong{display:block;color:#e5edf8;font-size:18px;margin-bottom:5px}
+.lock-screen{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 50% 20%,#213653 0,transparent 42%),var(--bg)}.gate{width:min(440px,100%);background:#131f31;border:1px solid #2b405b;border-radius:22px;padding:32px;box-shadow:var(--shadow)}.gate .brand{padding:0;margin-bottom:30px}.gate h1{font-size:26px;margin:0 0 7px}.gate p{color:var(--muted);font-size:13px;margin:0 0 22px}.field{display:grid;gap:6px;margin:13px 0}.field label{font-size:12px;color:#b5c3d5;font-weight:650}.field input,.field textarea,.field select{width:100%;background:#0e1929;border:1px solid #2c405b;border-radius:10px;padding:11px 12px;color:var(--text)}.field textarea{min-height:80px;resize:vertical}.hint{font-size:11px;color:#7f93ad;margin-top:10px}.error{color:#ff929a;font-size:12px;margin-top:9px;min-height:18px}
+.modal-backdrop{position:fixed;inset:0;background:#030812c9;display:grid;place-items:center;padding:18px;z-index:5}.modal{width:min(560px,100%);max-height:90vh;overflow:auto;background:#152237;border:1px solid #344a66;border-radius:18px;padding:23px;box-shadow:var(--shadow)}.modal h2{margin:0 0 15px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 13px}.form-grid .wide{grid-column:1/-1}.modal-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:18px}.toast{position:fixed;right:22px;bottom:22px;background:#1b3048;border:1px solid #3a5877;padding:12px 16px;border-radius:11px;box-shadow:var(--shadow);z-index:10;color:#e8f4ff}.toast.bad{border-color:#a14d5b}
+@media(max-width:850px){.app{grid-template-columns:1fr}.sidebar{padding:13px 15px;border-right:0;border-bottom:1px solid var(--line);gap:12px}.sidebar .nav{display:flex;overflow:auto}.nav-label,.side-bottom{display:none}.nav button{white-space:nowrap;padding:8px 11px}.brand{padding:0 3px}.stats{gap:8px}.stat{padding:13px}.stat strong{font-size:22px}main{padding:22px 16px}.topbar h1{font-size:25px}.actions .btn.ghost{display:none}}
+@media(max-width:560px){.stats{grid-template-columns:1fr 1fr}.stat:last-child{display:none}.toolbar{align-items:stretch;flex-direction:column}.search{max-width:none}.topbar{align-items:flex-start}.actions{flex-wrap:wrap;justify-content:flex-end}.form-grid{grid-template-columns:1fr}.form-grid .wide{grid-column:auto}}
+</style>
+</head>
+<body>
+<div id="gate" class="lock-screen">
+  <div class="gate">
+    <div class="brand"><div class="brand-mark">A</div><div><strong>AccountHub</strong><small>WEB VAULT · LOCAL ENCRYPTION</small></div></div>
+    <div class="eyebrow">ЛИЧНОЕ ХРАНИЛИЩЕ</div>
+    <h1 id="gateTitle">Создайте хранилище</h1>
+    <p id="gateText">Придумайте мастер-пароль. Данные будут шифроваться в браузере и храниться на этом устройстве.</p>
+    <form id="gateForm">
+      <div class="field"><label for="masterPassword">Мастер-пароль</label><input id="masterPassword" type="password" minlength="8" autocomplete="current-password" required placeholder="Не менее 8 символов"></div>
+      <div id="confirmWrap" class="field"><label for="confirmPassword">Повторите мастер-пароль</label><input id="confirmPassword" type="password" minlength="8" autocomplete="new-password" placeholder="Повторите пароль"></div>
+      <button class="btn primary" id="gateSubmit" style="width:100%;margin-top:8px">Создать защищённое хранилище</button>
+      <div id="gateError" class="error"></div>
+    </form>
+    <div class="hint">Важно: пароль нельзя восстановить. Не забудьте сохранить его в надёжном месте.</div>
+  </div>
+</div>
+
+<div id="app" class="app hidden">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark">A</div><div><strong>AccountHub</strong><small>WEB VAULT</small></div></div>
+    <div><div class="nav-label">ХРАНИЛИЩЕ</div><nav class="nav" id="nav">
+      <button class="active" data-filter="all">Все записи <span class="count" id="allCount">0</span></button>
+      <button data-filter="account">Аккаунты <span class="count" id="accountCount">0</span></button>
+      <button data-filter="api">API-ключи <span class="count" id="apiCount">0</span></button>
+    </nav></div>
+    <div><div class="nav-label">РАЗДЕЛЫ</div><nav class="nav" id="sectionNav"></nav></div>
+    <div class="side-bottom"><span class="secure-dot"></span>Хранилище разблокировано<br><span style="padding-left:13px">Данные зашифрованы локально</span></div>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div><div class="eyebrow">ЛИЧНОЕ ХРАНИЛИЩЕ</div><h1 id="pageTitle">Все записи</h1></div>
+      <div class="actions">
+        <button class="btn ghost" id="exportBtn">Экспорт копии</button>
+        <button class="btn ghost" id="importBtn">Импорт копии</button>
+        <button class="icon-btn" id="lockBtn" title="Заблокировать">⌑</button>
+        <button class="btn primary" id="addBtn">＋ Добавить запись</button>
+      </div>
+    </header>
+    <section class="stats">
+      <div class="stat"><span>Всего записей</span><strong id="statTotal">0</strong></div>
+      <div class="stat"><span>Аккаунты</span><strong id="statAccounts">0</strong></div>
+      <div class="stat"><span>API-ключи</span><strong id="statApi">0</strong></div>
+    </section>
+    <div class="toolbar">
+      <div class="search"><input id="searchInput" type="search" placeholder="Поиск по названию, логину или сайту…"></div>
+      <button class="btn ghost" id="addSectionBtn">＋ Новый раздел</button>
+    </div>
+    <section id="cards" class="grid"></section>
+  </main>
+</div>
+
+<div id="modalHost"></div>
+<input id="backupFile" type="file" accept=".ahwb,.json,application/json" class="hidden">
+<div id="toastHost"></div>
+
+<script>
+(() => {
+  const DB_NAME = 'accounthub-web-v1';
+  const STORE = 'vault';
+  const IDLE_MS = 10 * 60 * 1000;
+  const MIN_PASSWORD = 8;
+  const $ = (id) => document.getElementById(id);
+  let db = null, key = null, salt = null, activeFilter = 'all', search = '', idleTimer = null;
+  let storageExists = false;
+  const defaultSections = ['Google','Steam','Instagram','TikTok','Другие сайты'];
+  const uid = () => crypto.randomUUID();
+  const now = () => new Date().toISOString();
+  const emptyDb = () => ({version:1,sections:defaultSections.map(name=>({id:uid(),name,createdAt:now()})),entries:[]});
+
+  function openIDB(){
+    return new Promise((resolve,reject)=>{
+      const req=indexedDB.open(DB_NAME,1);
+      req.onupgradeneeded=()=>req.result.createObjectStore(STORE);
+      req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
+    });
+  }
+  async function getStored(){
+    const idb=await openIDB();
+    return new Promise((resolve,reject)=>{const tx=idb.transaction(STORE,'readonly');const r=tx.objectStore(STORE).get('encrypted');r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);});
+  }
+  async function putStored(value){
+    const idb=await openIDB();
+    return new Promise((resolve,reject)=>{const tx=idb.transaction(STORE,'readwrite');tx.objectStore(STORE).put(value,'encrypted');tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
+  }
+  async function derive(password, saltBytes){
+    const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(password.normalize('NFKC')),'PBKDF2',false,['deriveKey']);
+    return crypto.subtle.deriveKey({name:'PBKDF2',salt:saltBytes,iterations:600000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  }
+  const toB64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+  const fromB64 = s => Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  async function encryptDatabase(){
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const plaintext=new TextEncoder().encode(JSON.stringify(db));
+    const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,tagLength:128},key,plaintext);
+    await putStored({format:'AHWB1',kdf:'PBKDF2-SHA256',iterations:600000,salt:toB64(salt),iv:toB64(iv),ciphertext:toB64(cipher),updatedAt:now()});
+  }
+  async function decryptEnvelope(envelope,password){
+    if(!envelope||envelope.format!=='AHWB1') throw new Error('Неподдерживаемый формат хранилища.');
+    const s=fromB64(envelope.salt), iv=fromB64(envelope.iv);
+    const derived=await derive(password,s);
+    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv,tagLength:128},derived,fromB64(envelope.ciphertext));
+    return {db:JSON.parse(new TextDecoder().decode(plain)),key:derived,salt:s};
+  }
+  function toast(msg,bad=false){const el=document.createElement('div');el.className='toast'+(bad?' bad':'');el.textContent=msg;$('toastHost').append(el);setTimeout(()=>el.remove(),3000);}
+  function gate(showCreate){
+    $('gate').classList.remove('hidden');$('app').classList.add('hidden');
+    $('gateTitle').textContent=showCreate?'Создайте хранилище':'Разблокируйте хранилище';
+    $('gateText').textContent=showCreate?'Придумайте мастер-пароль. Данные будут шифроваться в браузере и храниться на этом устройстве.':'Введите мастер-пароль, чтобы расшифровать локальное хранилище.';
+    $('confirmWrap').classList.toggle('hidden',!showCreate);
+    $('gateSubmit').textContent=showCreate?'Создать защищённое хранилище':'Разблокировать';
+    $('gateError').textContent='';$('gateForm').dataset.mode=showCreate?'create':'unlock';
+    $('masterPassword').value='';$('confirmPassword').value='';
+    setTimeout(()=>$('masterPassword').focus(),50);
+  }
+  async function boot(){
+    if(!window.crypto?.subtle||!window.indexedDB){$('gateError').textContent='Браузер не поддерживает необходимые функции. Откройте сайт через localhost или HTTPS.';gate(true);return;}
+    const stored=await getStored();storageExists=!!stored;gate(!stored);
+  }
+  $('gateForm').addEventListener('submit',async e=>{
+    e.preventDefault();const password=$('masterPassword').value;const mode=$('gateForm').dataset.mode;
+    $('gateError').textContent='';
+    if(password.length<MIN_PASSWORD){$('gateError').textContent='Используйте не менее 8 символов.';return;}
+    try{
+      if(mode==='create'){
+        if(password!==$('confirmPassword').value){$('gateError').textContent='Пароли не совпадают.';return;}
+        salt=crypto.getRandomValues(new Uint8Array(16));key=await derive(password,salt);db=emptyDb();await encryptDatabase();
+      }else{
+        const envelope=await getStored();const opened=await decryptEnvelope(envelope,password);db=opened.db;key=opened.key;salt=opened.salt;
+      }
+      showApp();resetIdle();
+    }catch(err){$('gateError').textContent=mode==='unlock'?'Неверный мастер-пароль или повреждённое хранилище.':'Не удалось создать хранилище: '+err.message;}
+  });
+  function showApp(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');render();}
+  async function lock(){
+    if(!db)return;db=null;key=null;salt=null;clearTimeout(idleTimer);gate(false);
+    toast('Хранилище заблокировано.');
+  }
+  $('lockBtn').addEventListener('click',lock);
+  function resetIdle(){clearTimeout(idleTimer);idleTimer=setTimeout(lock,IDLE_MS);}
+  ['mousemove','mousedown','keydown','wheel','touchstart'].forEach(ev=>window.addEventListener(ev,()=>{if(db)resetIdle()},{passive:true}));
+
+  async function persist(){try{await encryptDatabase();}catch(e){toast('Не удалось сохранить данные: '+e.message,true);}}
+  const sectionName=id=>db.sections.find(s=>s.id===id)?.name||'Без раздела';
+  function render(){
+    const entries=db.entries||[];
+    $('statTotal').textContent=entries.length;
+    $('statAccounts').textContent=entries.filter(e=>e.type==='account').length;
+    $('statApi').textContent=entries.filter(e=>e.type==='api').length;
+    $('allCount').textContent=entries.length;$('accountCount').textContent=entries.filter(e=>e.type==='account').length;$('apiCount').textContent=entries.filter(e=>e.type==='api').length;
+    $('sectionNav').innerHTML='';
+    db.sections.forEach(s=>{const b=document.createElement('button');b.dataset.section=s.id;b.className=activeFilter===s.id?'active':'';b.innerHTML=`<span>${escapeHtml(s.name)}</span><span class="count">${entries.filter(e=>e.sectionId===s.id).length}</span>`;b.onclick=()=>{activeFilter=s.id;render()};$('sectionNav').append(b)});
+    document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.filter===activeFilter));
+    const filterNames={all:'Все записи',account:'Аккаунты',api:'API-ключи'};
+    $('pageTitle').textContent=filterNames[activeFilter]||sectionName(activeFilter);
+    const q=search.toLowerCase();
+    const filtered=entries.filter(e=>{
+      const matchFilter=activeFilter==='all'||activeFilter===e.type||activeFilter===e.sectionId;
+      const text=[e.title,e.username,e.email,e.website,e.notes,sectionName(e.sectionId)].join(' ').toLowerCase();
+      return matchFilter&&(!q||text.includes(q));
+    }).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+    $('cards').innerHTML='';
+    if(!filtered.length){$('cards').innerHTML='<div class="empty"><strong>Пока нет записей</strong>Добавьте первый аккаунт или API-ключ, чтобы начать работу.</div>';return;}
+    filtered.forEach(e=>{
+      const card=document.createElement('article');card.className='card';
+      const letter=(e.title||'?').trim().charAt(0).toUpperCase();
+      card.innerHTML=`<div class="card-head"><div class="avatar">${escapeHtml(letter)}</div><div style="min-width:0"><h3>${escapeHtml(e.title)}</h3><div class="sub">${escapeHtml(sectionName(e.sectionId))}</div></div><span class="tag">${e.type==='api'?'API-КЛЮЧ':'АККАУНТ'}</span></div>
+      <div class="card-info">${e.website?`<div>Сайт: <b>${escapeHtml(e.website)}</b></div>`:''}${e.username?`<div>Логин: <b>${escapeHtml(e.username)}</b></div>`:''}${e.email?`<div>Почта: <b>${escapeHtml(e.email)}</b></div>`:''}<div>Секрет: <b>••••••••••</b></div></div>
+      <div class="card-foot"><span class="sub">Изменено ${new Date(e.updatedAt).toLocaleDateString('ru-RU')}</span><div class="small-actions"><button data-copy="${e.id}">Копировать</button><button data-edit="${e.id}">Открыть</button></div></div>`;
+      card.querySelector('[data-copy]').onclick=()=>copySecret(e);
+      card.querySelector('[data-edit]').onclick=()=>openEditor(e.id);
+      $('cards').append(card);
+    });
+  }
+  function escapeHtml(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+  $('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-filter]');if(!b)return;activeFilter=b.dataset.filter;render()});
+  $('searchInput').addEventListener('input',e=>{search=e.target.value;render()});
+  $('addBtn').onclick=()=>openEditor();
+  $('addSectionBtn').onclick=()=>openSectionEditor();
+  function modal(html){$('modalHost').innerHTML=`<div class="modal-backdrop"><div class="modal">${html}</div></div>`;$('modalHost').querySelector('.modal-backdrop').addEventListener('click',e=>{if(e.target.classList.contains('modal-backdrop'))closeModal()});}
+  function closeModal(){$('modalHost').innerHTML='';}
+  function openSectionEditor(){
+    modal(`<h2>Новый раздел</h2><form id="sectionForm"><div class="field"><label>Название раздела</label><input name="name" required maxlength="50" placeholder="Например, Работа"></div><div class="modal-actions"><button type="button" class="btn ghost" id="cancelModal">Отмена</button><button class="btn primary">Создать раздел</button></div></form>`);
+    $('cancelModal').onclick=closeModal;
+    $('sectionForm').onsubmit=async e=>{e.preventDefault();const name=new FormData(e.target).get('name').trim();if(!name)return;db.sections.push({id:uid(),name,createdAt:now()});await persist();closeModal();render();toast('Раздел создан.');};
+  }
+  function openEditor(id=null){
+    const old=id?db.entries.find(x=>x.id===id):null;
+    const sections=db.sections.map(s=>`<option value="${s.id}" ${old?.sectionId===s.id?'selected':''}>${escapeHtml(s.name)}</option>`).join('');
+    modal(`<h2>${old?'Редактировать запись':'Новая запись'}</h2><form id="entryForm">
+    <div class="form-grid">
+    <div class="field"><label>Тип записи</label><select name="type"><option value="account" ${old?.type!=='api'?'selected':''}>Аккаунт</option><option value="api" ${old?.type==='api'?'selected':''}>API-ключ</option></select></div>
+    <div class="field"><label>Раздел</label><select name="sectionId">${sections}</select></div>
+    <div class="field wide"><label>Название</label><input name="title" required maxlength="100" value="${escapeHtml(old?.title||'')}" placeholder="Например, Google / Рабочий аккаунт"></div>
+    <div class="field"><label>Логин / идентификатор</label><input name="username" value="${escapeHtml(old?.username||'')}"></div>
+    <div class="field"><label>Электронная почта</label><input name="email" type="email" value="${escapeHtml(old?.email||'')}"></div>
+    <div class="field wide"><label>Сайт / сервис</label><input name="website" value="${escapeHtml(old?.website||'')}" placeholder="https://example.com"></div>
+    <div class="field wide"><label>${'Пароль / API-ключ'}</label><input name="secret" type="password" value="${escapeHtml(old?.secret||'')}" autocomplete="off"></div>
+    <div class="field wide"><label>Заметки</label><textarea name="notes">${escapeHtml(old?.notes||'')}</textarea></div>
+    </div><div class="modal-actions">${old?'<button type="button" class="btn danger" id="deleteEntry">Удалить</button>':''}<button type="button" class="btn ghost" id="cancelModal">Отмена</button><button class="btn primary">Сохранить</button></div></form>`);
+    $('cancelModal').onclick=closeModal;
+    if(old)$('deleteEntry').onclick=async()=>{if(confirm('Удалить эту запись?')){db.entries=db.entries.filter(x=>x.id!==id);await persist();closeModal();render();toast('Запись удалена.')}};
+    $('entryForm').onsubmit=async e=>{
+      e.preventDefault();const f=new FormData(e.target);const data={id:old?.id||uid(),type:f.get('type'),sectionId:f.get('sectionId'),title:f.get('title').trim(),username:f.get('username').trim(),email:f.get('email').trim(),website:f.get('website').trim(),secret:f.get('secret'),notes:f.get('notes'),createdAt:old?.createdAt||now(),updatedAt:now()};
+      if(old)db.entries=db.entries.map(x=>x.id===id?data:x);else db.entries.push(data);
+      await persist();closeModal();render();toast(old?'Изменения сохранены.':'Запись добавлена.');
+    };
+  }
+  async function copySecret(e){
+    if(!e.secret){toast('Секретное поле пустое.',true);return;}
+    try{await navigator.clipboard.writeText(e.secret);toast('Секрет скопирован. Очистите буфер вручную через 30 секунд.');}
+    catch{toast('Браузер не разрешил доступ к буферу обмена.',true);}
+  }
+  $('exportBtn').onclick=async()=>{
+    const envelope=await getStored();const blob=new Blob([JSON.stringify(envelope,null,2)],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='AccountHub-backup.ahwb';a.click();URL.revokeObjectURL(a.href);toast('Зашифрованная копия экспортирована.');
+  };
+  $('importBtn').onclick=()=>$('backupFile').click();
+  $('backupFile').onchange=async e=>{
+    const file=e.target.files[0];if(!file)return;
+    try{
+      const env=JSON.parse(await file.text());
+      const password=prompt('Введите мастер-пароль от импортируемой копии:');
+      if(password===null)return;
+      const opened=await decryptEnvelope(env,password);
+      if(!confirm('Заменить текущее хранилище данными из резервной копии?'))return;
+      db=opened.db;key=opened.key;salt=opened.salt;await encryptDatabase();render();toast('Резервная копия восстановлена.');
+    }catch(err){toast('Не удалось импортировать копию. Проверьте файл и мастер-пароль.',true);}
+    e.target.value='';
+  };
+  boot().catch(err=>{console.error(err);$('gateError').textContent='Ошибка запуска: '+err.message;});
+})();
+</script>
+</body>
+</html>
