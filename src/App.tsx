@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { openVault, sealVault, readStoredVault, writeStoredVault } from "./crypto";
-import { importAccess, importSpreadsheet } from "./importers";
+import { IMPORT_ACCEPT, isImportFile, importAccess, importSpreadsheet } from "./importers";
 import type { VaultEntry } from "./types";
 
 import { CATEGORIES, categoryOf, recordCount } from "./categories";
@@ -40,6 +40,12 @@ export default function App() {
   const [draft, setDraft] = useState<VaultEntry>(() => emptyEntry());
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [draggingFiles, setDraggingFiles] = useState(false);
+  const [dragCategory, setDragCategory] = useState<string | null>(null);
+  const [importProgress, setImportProgress] = useState("");
+  const dragDepth = useRef(0);
+  const importing = useRef(false);
+  const noticeTimer = useRef<number | undefined>(undefined);
   const importRef = useRef<HTMLInputElement>(null);
   const screenshotRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -82,6 +88,7 @@ export default function App() {
   function lockVault() {
     setUnlocked(false); setPassword(""); setSelected(null); setSelectedCategory(null);
     setEntries([]); setEditing(false); setDraft(emptyEntry()); setQuery(""); setError(""); setNotice("");
+    setDraggingFiles(false); setDragCategory(null); dragDepth.current = 0;
   }
 
   useEffect(() => {
@@ -97,13 +104,13 @@ export default function App() {
   }, [unlocked]);
 
   useEffect(() => {
-    if (!unlocked) return;
+    if (!unlocked || busy) return;
     let timer: number;
     const lock = () => { window.clearTimeout(timer); timer = window.setTimeout(() => { lockVault(); }, 10 * 60 * 1000); };
     ["pointerdown", "keydown", "mousemove"].forEach(event => window.addEventListener(event, lock));
     lock();
     return () => { ["pointerdown", "keydown", "mousemove"].forEach(event => window.removeEventListener(event, lock)); window.clearTimeout(timer); };
-  }, [unlocked]);
+  }, [unlocked, busy]);
 
   function beginAdd() { const e = emptyEntry(selectedCategory || "Другие сайты"); setDraft(e); setSelected(e.id); setEditing(true); setError(""); }
   function beginEdit() { if (active) { setDraft({ ...active }); setEditing(true); } }
@@ -128,19 +135,95 @@ export default function App() {
     try { await navigator.clipboard.writeText(value); } catch { setError("Не удалось скопировать значение."); return; }
     setNotice("Скопировано"); window.setTimeout(() => setNotice(""), 1600);
   }
-  async function handleImport(file?: File) {
-    if (!file) return;
-    setBusy(true); setError("");
+  async function handleImport(files: File[], destination?: string) {
+    if (!files.length) return;
+    if (!unlocked) { setError("Сначала открой хранилище мастер-паролем."); return; }
+    if (busy || importing.current) { setError("Дождись завершения текущей операции."); return; }
+    importing.current = true;
+    setBusy(true); setError(""); setNotice("");
+    window.clearTimeout(noticeTimer.current);
+    const imported: VaultEntry[] = [];
+    const failed: string[] = [];
+    const fallbackCategory = destination || (editing ? draft.category : active?.category || selectedCategory) || undefined;
     try {
-      const ext = file.name.toLowerCase().split(".").pop();
-      const imported = ["mdb", "accdb"].includes(ext || "") ? await importAccess(file) : await importSpreadsheet(file);
-      if (!imported.length) throw new Error("В файле не найдены строки с данными.");
-      await persist([...entries, ...imported]);
-      setNotice(`Импортировано записей: ${imported.length}`);
-      setTimeout(() => setNotice(""), 3000);
-    } catch (e) { setError(e instanceof Error ? e.message : "Не удалось импортировать файл."); }
-    finally { setBusy(false); if (importRef.current) importRef.current.value = ""; }
+      for (const [index, file] of files.entries()) {
+        setImportProgress(`Импорт ${index + 1} из ${files.length}…`);
+        if (!isImportFile(file)) { failed.push(`${file.name}: неподдерживаемый формат.`); continue; }
+        try {
+          const ext = file.name.toLowerCase().split(".").pop();
+          const rows = ext === "mdb" || ext === "accdb"
+            ? await importAccess(file, fallbackCategory)
+            : await importSpreadsheet(file, fallbackCategory);
+          if (!rows.length) {
+            failed.push(`${file.name}: нет данных с распознанными заголовками (почта, логин, пароль и т. д.).`);
+            continue;
+          }
+          imported.push(...rows);
+        } catch {
+          failed.push(`${file.name}: не удалось прочитать файл. Проверь формат, целостность и защиту паролем.`);
+        }
+      }
+      if (imported.length) {
+        setImportProgress("Сохраняем записи…");
+        await persist([...entries, ...imported]);
+        setNotice(`Импортировано записей: ${imported.length}`);
+        noticeTimer.current = window.setTimeout(() => setNotice(""), 6000);
+      }
+      if (failed.length) setError(failed.join("\n"));
+    } catch { setError("Не удалось сохранить импортированные записи. Исходные данные не изменены."); }
+    finally {
+      importing.current = false; setBusy(false); setImportProgress("");
+      if (importRef.current) importRef.current.value = "";
+    }
   }
+
+  // Глобальные события перетаскивания, включая шапку, карточки и пустое место.
+  // Обычное перетаскивание выделенного текста не перехватываем.
+  useEffect(() => {
+    const isFileDrag = (event: DragEvent) => Array.from(event.dataTransfer?.types || []).includes("Files");
+    const findCategory = (event: DragEvent) => event.target instanceof Element
+      ? event.target.closest<HTMLElement>("[data-import-category]")?.dataset.importCategory || null
+      : null;
+    const clearDrag = () => {
+      dragDepth.current = 0; setDraggingFiles(false); setDragCategory(null);
+    };
+    const enter = (event: DragEvent) => {
+      if (!isFileDrag(event)) return;
+      event.preventDefault();
+      dragDepth.current++;
+      if (unlocked && !busy) { setDraggingFiles(true); setDragCategory(findCategory(event)); }
+    };
+    const over = (event: DragEvent) => {
+      if (!isFileDrag(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = unlocked && !busy ? "copy" : "none";
+      if (unlocked && !busy) { setDraggingFiles(true); setDragCategory(findCategory(event)); }
+    };
+    const leave = (event: DragEvent) => {
+      if (!isFileDrag(event)) return;
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (dragDepth.current === 0 || (event.relatedTarget === null && (event.clientX <= 0 || event.clientY <= 0 || event.clientX >= window.innerWidth || event.clientY >= window.innerHeight))) clearDrag();
+    };
+    const drop = (event: DragEvent) => {
+      if (!isFileDrag(event) && !event.dataTransfer?.files.length) return;
+      event.preventDefault();
+      const destination = findCategory(event) || undefined;
+      const files = Array.from(event.dataTransfer?.files || []);
+      clearDrag();
+      void handleImport(files, destination);
+    };
+    window.addEventListener("dragenter", enter);
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    window.addEventListener("blur", clearDrag);
+    return () => {
+      window.removeEventListener("dragenter", enter); window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave); window.removeEventListener("drop", drop);
+      window.removeEventListener("blur", clearDrag);
+    };
+  });
+
   function updateDraft<K extends keyof VaultEntry>(key: K, value: VaultEntry[K]) { setDraft(d => ({ ...d, [key]: value })); }
   async function attachScreenshot(file?: File) {
     if (!file) return;
@@ -155,21 +238,23 @@ export default function App() {
 
   if (!unlocked) return <main className="unlock-screen"><div className="unlock-card"><div className="brand-mark large"><Icon name="logo"/></div><h1>AccountHub</h1><p>{hasVault ? "Введите мастер-пароль, чтобы открыть хранилище" : "Создай мастер-пароль для своего хранилища"}</p><form onSubmit={e => { e.preventDefault(); void unlock(); }}><input autoFocus type="password" placeholder="Мастер-пароль" value={password} onChange={e => setPassword(e.target.value)}/><button className="primary full" disabled={busy}>{busy ? "Открываем..." : "Продолжить"}</button></form>{error && <div className="error">{error}</div>}</div></main>;
 
-  return <div className="app-shell">
+  return <div className={`app-shell${draggingFiles ? " file-drag-active" : ""}`}>
+    {draggingFiles && <div className="file-drop-outline" aria-hidden="true"><div className="file-drop-hint"><Icon name="upload"/><div><strong>Отпусти файлы для импорта</strong><small>{dragCategory ? `Раздел: ${dragCategory}` : "Excel и Access — данные разнесутся по полям автоматически"}</small></div></div></div>}
     <header className="topbar">
       <button className="brand brand-button" disabled={busy || editing} onClick={() => { setSelected(null); setSelectedCategory(null); setQuery(""); }}><div className="brand-mark"><Icon name="logo"/></div><span>AccountHub</span></button>
       <div className="searchbox"><Icon name="search"/><input ref={searchRef} disabled={busy || editing} placeholder="Найти аккаунт, почту, сайт, проект..." value={query} onChange={e => { setQuery(e.target.value); setSelected(null); setSelectedCategory(null); }}/><kbd>Ctrl K</kbd></div>
-      <div className="top-actions"><span className="saved">{busy ? "Обработка…" : notice || "Сохранено"}</span><button className="icon-button" title="Импорт Excel / Access" disabled={busy || editing} onClick={() => importRef.current?.click()}><Icon name="upload"/></button><button className="primary" disabled={busy || editing} onClick={beginAdd}><Icon name="plus"/>Добавить</button><button className="icon-button" title="Заблокировать" disabled={busy} onClick={lockVault}><Icon name="lock"/></button><input ref={importRef} hidden type="file" accept=".xlsx,.xls,.xlsm,.csv,.ods,.mdb,.accdb" onChange={e => void handleImport(e.target.files?.[0])}/></div>
+      <div className="top-actions"><span className="saved">{importProgress || (busy ? "Обработка…" : notice || "Сохранено")}</span><button className="icon-button" title="Импорт Excel / Access" disabled={busy} onClick={() => importRef.current?.click()}><Icon name="upload"/></button><button className="primary" disabled={busy || editing} onClick={beginAdd}><Icon name="plus"/>Добавить</button><button className="icon-button" title="Заблокировать" disabled={busy} onClick={lockVault}><Icon name="lock"/></button><input ref={importRef} hidden type="file" multiple accept={IMPORT_ACCEPT} onChange={e => void handleImport(Array.from(e.target.files || []))}/></div>
     </header>
     <div className="workspace">
       <main className="content">
-        {error && <div className="error banner">{error}<button onClick={() => setError("")}>×</button></div>}
-        
+        {error && <div className="error banner import-error" role="alert">{error}<button onClick={() => setError("")}>×</button></div>}
+        {importProgress && <div className="import-status" role="status">{importProgress}</div>}
+        {!importProgress && notice.startsWith("Импортировано") && <div className="import-status import-success" role="status">{notice}</div>}
         {!active && !editing && !selectedCategory && !query.trim() && <section className="sections-home">
           <div className="sections-heading"><h1>Разделы</h1><p>{entries.length ? "Выбери раздел, чтобы открыть записи." : "Пока пусто. Открой раздел и добавь первую запись через «Добавить»."}</p></div>
           <div className="category-grid">{CATEGORIES.map(category => {
             const count = entries.filter(e => categoryOf(e.category) === category.name).length;
-            return <button className="category-card" key={category.name} onClick={() => { setSelectedCategory(category.name); setQuery(""); }}>
+            return <button className={`category-card${draggingFiles && dragCategory === category.name ? " drop-category-target" : ""}`} data-import-category={category.name} key={category.name} onClick={() => { setSelectedCategory(category.name); setQuery(""); }}>
               <span className="category-icon" style={{ color: category.color }}><CategoryIcon name={category.icon}/></span>
               <strong>{category.name}</strong><small>{category.name === "API-ключи" && !count ? "Каталог сервисов и ключей" : recordCount(count)}</small>
             </button>;

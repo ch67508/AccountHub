@@ -28,7 +28,7 @@ export function knownCategory(value?: string): Category | undefined {
     api: "API-ключи", apikey: "API-ключи", apikeys: "API-ключи",
     bot: "Боты", bots: "Боты", бот: "Боты", other: DEFAULT_CATEGORY
   };
-  return aliases[name];
+  return Object.prototype.hasOwnProperty.call(aliases, name) ? aliases[name] : undefined;
 }
 
 export function categoryOf(value?: string): Category {
